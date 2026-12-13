@@ -3,6 +3,8 @@ import { X, Pause, Play, Maximize2, Minimize2 } from "lucide-react";
 import Hls from "hls.js";
 import { analytics } from "@/firebase";
 import { logEvent } from "firebase/analytics";
+import { ExternalLink } from "lucide-react";
+import { getFreeProviders } from "@/services/freeProviders";
 
 interface VideoPlayerProps {
   src: string;
@@ -21,8 +23,10 @@ const VideoPlayer = ({ src, title, isOpen, onClose }: VideoPlayerProps) => {
   const [episode, setEpisode] = useState(1);
   const [isMaximized, setIsMaximized] = useState(false);
 
+  // Legal-provider mode opens official free platforms instead of unlicensed embeds.
+  const isProviderChooser = src === "kasvora://free-providers";
   // Detect if it's an iframe-embed-only source
-  const isIframeSrc = /youtube\.com|youtu\.be|vidsrc|1asb\.com|embed/.test(src);
+  const isIframeSrc = !isProviderChooser && /youtube\.com|youtu\.be|vidsrc|1asb\.com|embed/.test(src);
   const isTV = src.includes('vsembed.su/embed/tv');
 
   useEffect(() => {
@@ -43,8 +47,13 @@ const VideoPlayer = ({ src, title, isOpen, onClose }: VideoPlayerProps) => {
       });
     }
 
-    setIsLoading(true);
+    setIsLoading(!isProviderChooser);
     setHasError(false);
+
+    if (isProviderChooser) {
+      setEmbedSrc("");
+      return;
+    }
 
     if (isIframeSrc) {
       // Handle YouTube links
@@ -93,7 +102,7 @@ const VideoPlayer = ({ src, title, isOpen, onClose }: VideoPlayerProps) => {
       console.error("HLS not supported in this browser");
       setHasError(true);
     }
-  }, [src, isOpen, season, episode]);
+  }, [src, isOpen, season, episode, isProviderChooser, isIframeSrc]);
 
   const handlePlayPause = () => {
     const video = videoRef.current;
@@ -120,6 +129,26 @@ const VideoPlayer = ({ src, title, isOpen, onClose }: VideoPlayerProps) => {
         {isLoading && (
           <div className="absolute inset-0 flex items-center justify-center text-white text-lg">
             Loading stream...
+          </div>
+        )}
+
+        {isProviderChooser && (
+          <div className="h-full w-full overflow-y-auto bg-background text-foreground p-5 sm:p-8">
+            <h2 className="text-xl sm:text-2xl font-bold mb-2">Regarder « {title || "ce contenu"} »</h2>
+            <p className="text-sm text-muted-foreground mb-5">Sources gratuites officielles. La disponibilité et la VF dépendent du titre et de ton pays.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {getFreeProviders(title || "").map((provider) => (
+                <a key={provider.name} href={provider.url} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-border p-4 hover:border-primary transition-colors">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{provider.name}</span>
+                    <ExternalLink size={17} aria-hidden="true" />
+                  </div>
+                  <p className="text-sm text-muted-foreground mt-2">{provider.description}</p>
+                  <p className="text-xs text-primary mt-3">Audio : {provider.languages}</p>
+                </a>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground mt-5">KASVORA n'héberge pas ces vidéos : la lecture se fait sur le site officiel du fournisseur.</p>
           </div>
         )}
 
@@ -162,7 +191,7 @@ const VideoPlayer = ({ src, title, isOpen, onClose }: VideoPlayerProps) => {
           />
         )}
 
-        {!hasError && !isIframeSrc && (
+        {!isProviderChooser && !hasError && !isIframeSrc && (
           <video
             ref={videoRef}
             controls={false}
@@ -173,7 +202,7 @@ const VideoPlayer = ({ src, title, isOpen, onClose }: VideoPlayerProps) => {
         )}
 
         {/* Play / Pause Button */}
-        {!hasError && !isIframeSrc && (
+        {!isProviderChooser && !hasError && !isIframeSrc && (
           <button
             onClick={handlePlayPause}
             className="absolute bottom-4 left-4 bg-black bg-opacity-60 text-white p-2 rounded-full"

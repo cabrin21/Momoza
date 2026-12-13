@@ -91,7 +91,7 @@ const Movies = () => {
 
       {selectedMovie && (
         <VideoPlayer
-          src={`https://vsembed.su/embed/movie?tmdb=${selectedMovie.tmdbId || selectedMovie.id}`}
+          src="kasvora://free-providers"
           title={selectedMovie.title}
           isOpen={isPlayerOpen}
           onClose={() => {

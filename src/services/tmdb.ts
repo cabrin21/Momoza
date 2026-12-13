@@ -11,7 +11,7 @@ export type TVShowWithEpisodeInfo = TMDBTVShow & {
 // Function to fetch popular shows with episode info
 export const getPopularTVShowsWithEpisodeInfo = async (): Promise<TVShowWithEpisodeInfo[]> => {
   const response = await fetch(
-    `${TMDB_BASE_URL}/tv/popular?api_key=${TMDB_API_KEY}&language=en-US&page=1`
+    `${TMDB_BASE_URL}/tv/popular?api_key=${TMDB_API_KEY}&language=fr-FR&page=1`
   );
   const data = await response.json();
   const popularShows: TMDBTVShow[] = data.results;
@@ -20,7 +20,7 @@ export const getPopularTVShowsWithEpisodeInfo = async (): Promise<TVShowWithEpis
     popularShows.map(async (show) => {
       try {
         const seasonResponse = await fetch(
-          `${TMDB_BASE_URL}/tv/${show.id}/season/1?api_key=${TMDB_API_KEY}&language=en-US`
+          `${TMDB_BASE_URL}/tv/${show.id}/season/1?api_key=${TMDB_API_KEY}&language=fr-FR`
         );
         const seasonData = await seasonResponse.json();
         const firstEpisode = seasonData.episodes?.[0]?.episode_number || 1;
@@ -78,7 +78,7 @@ export const tmdbService = {
   // Get popular movies
   getPopularMovies: async (): Promise<TMDBMovie[]> => {
     const response = await fetch(
-      `${TMDB_BASE_URL}/movie/popular?api_key=${TMDB_API_KEY}&language=en-US&page=1`
+      `${TMDB_BASE_URL}/movie/popular?api_key=${TMDB_API_KEY}&language=fr-FR&page=1`
     );
     const data = await response.json();
     return data.results;
@@ -87,7 +87,7 @@ export const tmdbService = {
   // Get trending movies
   getTrendingMovies: async (): Promise<TMDBMovie[]> => {
     const response = await fetch(
-      `${TMDB_BASE_URL}/trending/movie/week?api_key=${TMDB_API_KEY}&language=en-US`
+      `${TMDB_BASE_URL}/trending/movie/week?api_key=${TMDB_API_KEY}&language=fr-FR`
     );
     const data = await response.json();
     return data.results;
@@ -96,7 +96,7 @@ export const tmdbService = {
   // Get top rated movies
   getTopRatedMovies: async (): Promise<TMDBMovie[]> => {
     const response = await fetch(
-      `${TMDB_BASE_URL}/movie/top_rated?api_key=${TMDB_API_KEY}&language=en-US&page=1`
+      `${TMDB_BASE_URL}/movie/top_rated?api_key=${TMDB_API_KEY}&language=fr-FR&page=1`
     );
     const data = await response.json();
     return data.results;
@@ -105,7 +105,7 @@ export const tmdbService = {
   // Get popular TV shows
   getPopularTVShows: async (): Promise<TMDBTVShow[]> => {
     const response = await fetch(
-      `${TMDB_BASE_URL}/tv/popular?api_key=${TMDB_API_KEY}&language=en-US&page=1`
+      `${TMDB_BASE_URL}/tv/popular?api_key=${TMDB_API_KEY}&language=fr-FR&page=1`
     );
     const data = await response.json();
     return data.results;
@@ -114,7 +114,7 @@ export const tmdbService = {
   // Get movie videos (trailers)
   getMovieVideos: async (movieId: number): Promise<Video[]> => {
     const response = await fetch(
-      `${TMDB_BASE_URL}/movie/${movieId}/videos?api_key=${TMDB_API_KEY}&language=en-US`
+      `${TMDB_BASE_URL}/movie/${movieId}/videos?api_key=${TMDB_API_KEY}&language=fr-FR`
     );
     const data = await response.json();
     return data.results;
@@ -123,7 +123,7 @@ export const tmdbService = {
   // Get TV show videos (trailers)
   getTVVideos: async (tvId: number): Promise<Video[]> => {
     const response = await fetch(
-      `${TMDB_BASE_URL}/tv/${tvId}/videos?api_key=${TMDB_API_KEY}&language=en-US`
+      `${TMDB_BASE_URL}/tv/${tvId}/videos?api_key=${TMDB_API_KEY}&language=fr-FR`
     );
     const data = await response.json();
     return data.results;
@@ -132,7 +132,7 @@ export const tmdbService = {
   // Search movies and TV shows
   search: async (query: string): Promise<(TMDBMovie | TMDBTVShow)[]> => {
     const response = await fetch(
-      `${TMDB_BASE_URL}/search/multi?api_key=${TMDB_API_KEY}&language=en-US&query=${encodeURIComponent(query)}&page=1`
+      `${TMDB_BASE_URL}/search/multi?api_key=${TMDB_API_KEY}&language=fr-FR&query=${encodeURIComponent(query)}&page=1`
     );
     const data = await response.json();
     return data.results.filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv');
@@ -142,7 +142,7 @@ export const tmdbService = {
   getMoviesByGenre: async (genreId: string | number): Promise<TMDBMovie[]> => {
     const today = new Date().toISOString().split('T')[0];
     const response = await fetch(
-      `${TMDB_BASE_URL}/discover/movie?api_key=${TMDB_API_KEY}&language=en-US&sort_by=primary_release_date.desc&primary_release_date.lte=${today}&vote_count.gte=50&with_genres=${genreId}&page=1`
+      `${TMDB_BASE_URL}/discover/movie?api_key=${TMDB_API_KEY}&language=fr-FR&sort_by=primary_release_date.desc&primary_release_date.lte=${today}&vote_count.gte=50&with_genres=${genreId}&page=1`
     );
     const data = await response.json();
     return data.results;
@@ -152,7 +152,7 @@ export const tmdbService = {
   getTVShowsByGenre: async (genreId: string | number): Promise<TMDBTVShow[]> => {
     const today = new Date().toISOString().split('T')[0];
     const response = await fetch(
-      `${TMDB_BASE_URL}/discover/tv?api_key=${TMDB_API_KEY}&language=en-US&sort_by=first_air_date.desc&first_air_date.lte=${today}&vote_count.gte=50&with_genres=${genreId}&page=1`
+      `${TMDB_BASE_URL}/discover/tv?api_key=${TMDB_API_KEY}&language=fr-FR&sort_by=first_air_date.desc&first_air_date.lte=${today}&vote_count.gte=50&with_genres=${genreId}&page=1`
     );
     const data = await response.json();
     return data.results;

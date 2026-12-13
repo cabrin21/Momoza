@@ -128,8 +128,8 @@ const Index = () => {
             selectedContent.type === 'live'
               ? selectedContent.streamUrl
               : (selectedContent.type === 'tv' || selectedContent.media_type === 'tv'
-                  ? `https://vsembed.su/embed/tv?tmdb=${selectedContent.tmdbId || selectedContent.id}&season=1&episode=1`
-                  : `https://vsembed.su/embed/movie?tmdb=${selectedContent.tmdbId || selectedContent.id}`)
+                  ? "kasvora://free-providers"
+                  : "kasvora://free-providers")
           }
           title={selectedContent.title || selectedContent.name}
           isOpen={isPlayerOpen}

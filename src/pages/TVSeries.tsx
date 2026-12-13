@@ -92,7 +92,7 @@ const TVSeries = () => {
 
       {selectedShow && (
         <VideoPlayer
-          src={`https://vsembed.su/embed/tv?tmdb=${selectedShow.tmdbId || selectedShow.id}&season=1&episode=1`}
+          src="kasvora://free-providers"
           title={selectedShow.title || selectedShow.name}
           isOpen={isPlayerOpen}
           onClose={() => {
