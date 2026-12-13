@@ -93,6 +93,8 @@ const TVSeries = () => {
       {selectedShow && (
         <VideoPlayer
           src="kasvora://free-providers"
+          tmdbId={Number(selectedShow.id)}
+          mediaType="tv"
           title={selectedShow.title || selectedShow.name}
           isOpen={isPlayerOpen}
           onClose={() => {

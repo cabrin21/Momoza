@@ -1,229 +1,369 @@
 import { useState, useRef, useEffect } from "react";
-import { X, Pause, Play, Maximize2, Minimize2 } from "lucide-react";
+import {
+  X, Pause, Play, Maximize2, Minimize2, ExternalLink, ArrowLeft
+} from "lucide-react";
 import Hls from "hls.js";
 import { analytics } from "@/firebase";
 import { logEvent } from "firebase/analytics";
-import { ExternalLink } from "lucide-react";
 import { getFreeProviders } from "@/services/freeProviders";
+import {
+  getVideoSources,
+  VideoSource
+} from "@/services/videoSources";
 
 interface VideoPlayerProps {
   src: string;
   title?: string;
   isOpen: boolean;
   onClose: () => void;
+  tmdbId?: number;
+  mediaType?: "movie" | "tv" | "anime";
 }
 
-const VideoPlayer = ({ src, title, isOpen, onClose }: VideoPlayerProps) => {
+const VideoPlayer = ({
+  src,
+  title,
+  isOpen,
+  onClose,
+  tmdbId,
+  mediaType
+}: VideoPlayerProps) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
+
+  const [sources, setSources] = useState<VideoSource[]>([]);
+  const [selectedSource, setSelectedSource] = useState<VideoSource | null>(null);
+  const [isLoadingSources, setIsLoadingSources] = useState(Boolean(tmdbId));
+  const [showSources, setShowSources] = useState(false);
+
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
-  const [embedSrc, setEmbedSrc] = useState("");
-  const [season, setSeason] = useState(1);
-  const [episode, setEpisode] = useState(1);
   const [isMaximized, setIsMaximized] = useState(false);
 
-  // Legal-provider mode opens official free platforms instead of unlicensed embeds.
-  const isProviderChooser = src === "kasvora://free-providers";
-  // Detect if it's an iframe-embed-only source
-  const isIframeSrc = !isProviderChooser && /youtube\.com|youtu\.be|vidsrc|1asb\.com|embed/.test(src);
-  const isTV = src.includes('vsembed.su/embed/tv');
+  const effectiveSrc = selectedSource?.url || (
+    tmdbId ? "" : src
+  );
 
+  const isProviderChooser =
+    src === "kasvora://free-providers" &&
+    !selectedSource &&
+    !isLoadingSources &&
+    sources.length === 0;
+
+  const isSourceChooser =
+    Boolean(tmdbId) &&
+    !selectedSource &&
+    !isLoadingSources &&
+    sources.length > 0;
+
+  const isIframeSrc =
+    Boolean(effectiveSrc) &&
+    /youtube\.com|youtu\.be/.test(effectiveSrc);
+
+  // Recherche des sources dans Firebase
   useEffect(() => {
-    if (!isOpen) {
-      setSeason(1);
-      setEpisode(1);
-      setIsMaximized(false);
+    let cancelled = false;
+
+    const loadSources = async () => {
+      if (!isOpen || !tmdbId || !mediaType) {
+        setIsLoadingSources(false);
+        return;
+      }
+
+      setIsLoadingSources(true);
+      setSources([]);
+      setSelectedSource(null);
+      setShowSources(false);
+
+      try {
+        const result = await getVideoSources(
+          Number(tmdbId),
+          mediaType
+        );
+
+        if (!cancelled) {
+          const validSources = result.filter((source) => {
+            try {
+              const url = new URL(source.url);
+
+              return (
+                url.protocol === "https:" &&
+                ["mp4", "m3u8"].includes(source.format) &&
+                source.active === true
+              );
+            } catch {
+              return false;
+            }
+          });
+
+          setSources(validSources);
+        }
+      } catch (error) {
+        console.error("Erreur de chargement des sources :", error);
+        if (!cancelled) setSources([]);
+      } finally {
+        if (!cancelled) setIsLoadingSources(false);
+      }
+    };
+
+    loadSources();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, tmdbId, mediaType]);
+
+  // Lecture vidéo
+  useEffect(() => {
+    if (!isOpen || !effectiveSrc || isProviderChooser || isSourceChooser) {
       return;
     }
 
+    setHasError(false);
+    setIsPlaying(false);
+    setIsLoading(true);
+
     if (analytics) {
-      logEvent(analytics, 'select_content', {
-        content_type: isTV ? 'tv_show' : 'movie',
-        content_id: src,
-        item_name: title || 'Unknown Content',
-        season: isTV ? season : undefined,
-        episode: isTV ? episode : undefined,
+      logEvent(analytics, "select_content", {
+        content_type: "video",
+        content_id: effectiveSrc,
+        item_name: title || "Unknown Content"
       });
     }
 
-    setIsLoading(!isProviderChooser);
-    setHasError(false);
-
-    if (isProviderChooser) {
-      setEmbedSrc("");
-      return;
-    }
-
     if (isIframeSrc) {
-      // Handle YouTube links
-      const youtubeMatch = src.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)/);
-      const videoId = youtubeMatch?.[1];
-      let embedUrl = videoId
-        ? `https://www.youtube.com/embed/${videoId}?autoplay=1`
-        : src;
-
-      if (embedUrl.includes('vsembed.su/embed/tv')) {
-        embedUrl = embedUrl.replace(/&season=\d+&episode=\d+/, `&season=${season}&episode=${episode}`);
-      }
-
-      setEmbedSrc(embedUrl);
       setIsLoading(false);
       return;
     }
 
-    if (!videoRef.current) return;
-
     const video = videoRef.current;
+    if (!video) return;
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = src;
-      video.oncanplay = () => setIsLoading(false);
-    } else if (Hls.isSupported()) {
+    hlsRef.current?.destroy();
+    hlsRef.current = null;
+
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+
+    const isHls = /\.m3u8(?:$|\?)/i.test(effectiveSrc);
+
+    const playVideo = () => {
+      setIsLoading(false);
+      video.play().catch(() => {
+        // Un clic peut être nécessaire sur certains navigateurs.
+      });
+    };
+
+    video.oncanplay = playVideo;
+    video.onerror = () => {
+      setIsLoading(false);
+      setHasError(true);
+    };
+
+    if (isHls && Hls.isSupported()) {
       const hls = new Hls();
-      hls.loadSource(src);
+      hlsRef.current = hls;
+
+      hls.loadSource(effectiveSrc);
       hls.attachMedia(video);
 
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play();
-        setIsPlaying(true);
-        setIsLoading(false);
+      hls.on(Hls.Events.MANIFEST_PARSED, playVideo);
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          setIsLoading(false);
+          setHasError(true);
+        }
       });
-
-      hls.on(Hls.Events.ERROR, (event, data) => {
-        console.error("HLS error:", data);
-        setHasError(true);
-      });
-
-      return () => {
-        hls.destroy();
-      };
+    } else if (
+      !isHls ||
+      video.canPlayType("application/vnd.apple.mpegurl")
+    ) {
+      video.src = effectiveSrc;
+      video.load();
     } else {
-      console.error("HLS not supported in this browser");
+      setIsLoading(false);
       setHasError(true);
     }
-  }, [src, isOpen, season, episode, isProviderChooser, isIframeSrc]);
+
+    return () => {
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [effectiveSrc, isOpen, isIframeSrc, isProviderChooser, isSourceChooser, title]);
 
   const handlePlayPause = () => {
     const video = videoRef.current;
     if (!video) return;
 
-    if (isPlaying) {
-      video.pause();
-      setIsPlaying(false);
+    if (video.paused) {
+      video.play().catch(() => setHasError(true));
     } else {
-      video.play();
-      setIsPlaying(true);
+      video.pause();
     }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className={`fixed inset-0 z-50 bg-black bg-opacity-80 flex items-center justify-center transition-all duration-300 ${isMaximized ? "p-0" : "p-4"}`}>
-      <div className={`relative bg-black transition-all duration-300 overflow-hidden ${
-        isMaximized 
-          ? "w-full h-full max-w-none rounded-none" 
+    <div className={`fixed inset-0 z-50 bg-black/80 flex items-center justify-center ${isMaximized ? "p-0" : "p-4"}`}>
+      <div className={`relative bg-black overflow-hidden ${
+        isMaximized
+          ? "w-full h-full"
           : "w-full max-w-4xl aspect-video rounded-lg"
       }`}>
-        {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center text-white text-lg">
-            Loading stream...
+
+        {isLoadingSources && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center text-white">
+            Recherche des vidéos disponibles dans Firebase...
+          </div>
+        )}
+
+        {isSourceChooser && (
+          <div className="h-full w-full overflow-y-auto bg-background text-foreground p-5 sm:p-8">
+            <h2 className="text-xl sm:text-2xl font-bold mb-2">
+              {title || "Choisir une vidéo"}
+            </h2>
+
+            <p className="text-sm text-muted-foreground mb-5">
+              Sources vidéo disponibles
+            </p>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {sources.map((source, index) => (
+                <button
+                  key={`${source.url}-${index}`}
+                  onClick={() => {
+                    setHasError(false);
+                    setSelectedSource(source);
+                  }}
+                  className="text-left rounded-lg border border-border p-4 hover:border-primary"
+                >
+                  <div className="font-semibold">
+                    {source.type === "tv" || source.type === "anime"
+                      ? `Saison ${source.season ?? "?"} · Épisode ${source.episode ?? "?"}`
+                      : source.title}
+                  </div>
+
+                  <p className="text-sm text-primary mt-2">
+                    Audio : {source.language || "Non précisé"}
+                  </p>
+
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Format : {source.format.toUpperCase()}
+                  </p>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
         {isProviderChooser && (
           <div className="h-full w-full overflow-y-auto bg-background text-foreground p-5 sm:p-8">
-            <h2 className="text-xl sm:text-2xl font-bold mb-2">Regarder « {title || "ce contenu"} »</h2>
-            <p className="text-sm text-muted-foreground mb-5">Sources gratuites officielles. La disponibilité et la VF dépendent du titre et de ton pays.</p>
+            <h2 className="text-xl sm:text-2xl font-bold mb-2">
+              Regarder « {title || "ce contenu"} »
+            </h2>
+
+            <p className="text-sm text-muted-foreground mb-5">
+              Aucune source vidéo enregistrée. Voici des fournisseurs gratuits officiels.
+            </p>
+
             <div className="grid gap-3 sm:grid-cols-2">
               {getFreeProviders(title || "").map((provider) => (
-                <a key={provider.name} href={provider.url} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-border p-4 hover:border-primary transition-colors">
-                  <div className="flex items-center justify-between gap-2">
+                <a
+                  key={provider.name}
+                  href={provider.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-border p-4 hover:border-primary"
+                >
+                  <div className="flex justify-between items-center gap-2">
                     <span className="font-semibold">{provider.name}</span>
-                    <ExternalLink size={17} aria-hidden="true" />
+                    <ExternalLink size={17} />
                   </div>
-                  <p className="text-sm text-muted-foreground mt-2">{provider.description}</p>
-                  <p className="text-xs text-primary mt-3">Audio : {provider.languages}</p>
+
+                  <p className="text-sm text-muted-foreground mt-2">
+                    {provider.description}
+                  </p>
+
+                  <p className="text-xs text-primary mt-3">
+                    Audio : {provider.languages}
+                  </p>
                 </a>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground mt-5">KASVORA n'héberge pas ces vidéos : la lecture se fait sur le site officiel du fournisseur.</p>
           </div>
         )}
 
-        {hasError && (
-          <div className="absolute inset-0 flex items-center justify-center text-red-500 text-center p-4">
-            ⚠️ Failed to load stream. This could be a CORS or unsupported format issue.
-          </div>
-        )}
-
-        {isTV && !hasError && (
-          <div className="absolute top-4 left-4 z-50 flex gap-2">
-            <select 
-              value={season} 
-              onChange={(e) => setSeason(Number(e.target.value))}
-              className="bg-black/80 text-white px-3 py-1.5 rounded border border-white/20 focus:outline-none focus:border-primary text-sm backdrop-blur-sm"
-            >
-              {[...Array(20)].map((_, i) => (
-                <option key={i+1} value={i+1}>Season {i+1}</option>
-              ))}
-            </select>
-            <select 
-              value={episode} 
-              onChange={(e) => setEpisode(Number(e.target.value))}
-              className="bg-black/80 text-white px-3 py-1.5 rounded border border-white/20 focus:outline-none focus:border-primary text-sm backdrop-blur-sm"
-            >
-              {[...Array(50)].map((_, i) => (
-                <option key={i+1} value={i+1}>Episode {i+1}</option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {!hasError && isIframeSrc && (
-          <iframe
-            src={embedSrc}
-            title="Embedded Stream"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-            className="w-full h-full border-none"
-          />
-        )}
-
-        {!isProviderChooser && !hasError && !isIframeSrc && (
+        {effectiveSrc && !isIframeSrc && (
           <video
             ref={videoRef}
-            controls={false}
+            controls
+            playsInline
             className="w-full h-full object-contain"
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
           />
         )}
 
-        {/* Play / Pause Button */}
-        {!isProviderChooser && !hasError && !isIframeSrc && (
+        {effectiveSrc && isIframeSrc && (
+          <iframe
+            src={effectiveSrc}
+            title={title || "Video"}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            className="w-full h-full border-none"
+          />
+        )}
+
+        {isLoading && effectiveSrc && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center text-white pointer-events-none">
+            Chargement de la vidéo...
+          </div>
+        )}
+
+        {hasError && (
+          <div className="absolute inset-0 flex items-center justify-center text-white text-center p-5">
+            Impossible de lire cette vidéo. Vérifie le flux et les autorisations CORS.
+          </div>
+        )}
+
+        {effectiveSrc && !isIframeSrc && !hasError && (
           <button
             onClick={handlePlayPause}
-            className="absolute bottom-4 left-4 bg-black bg-opacity-60 text-white p-2 rounded-full"
+            className="absolute bottom-16 left-4 bg-black/60 text-white p-2 rounded-full"
           >
             {isPlaying ? <Pause size={24} /> : <Play size={24} />}
           </button>
         )}
 
-        {/* Maximize Button */}
+        {selectedSource && (
+          <button
+            onClick={() => {
+              setSelectedSource(null);
+              setShowSources(true);
+            }}
+            className="absolute top-4 left-4 bg-black/60 text-white p-2 rounded-full"
+            title="Changer de source ou d'épisode"
+          >
+            <ArrowLeft size={24} />
+          </button>
+        )}
+
         <button
           onClick={() => setIsMaximized(!isMaximized)}
-          className="absolute top-4 right-16 bg-black bg-opacity-60 text-white p-2 rounded-full hover:bg-opacity-80 transition-colors"
-          title={isMaximized ? "Minimize Player" : "Maximize Player"}
+          className="absolute top-4 right-16 bg-black/60 text-white p-2 rounded-full"
         >
           {isMaximized ? <Minimize2 size={24} /> : <Maximize2 size={24} />}
         </button>
 
-        {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 bg-black bg-opacity-60 text-white p-2 rounded-full hover:bg-opacity-80 transition-colors"
+          className="absolute top-4 right-4 bg-black/60 text-white p-2 rounded-full"
         >
           <X size={24} />
         </button>

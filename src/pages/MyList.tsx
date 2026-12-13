@@ -64,7 +64,19 @@ const MyList = () => {
                   ? "kasvora://free-providers"
                   : "kasvora://free-providers")
           }
-          title={selectedContent.title}
+          tmdbId={
+            selectedContent.type === "live"
+              ? undefined
+              : Number(selectedContent.tmdbId ?? selectedContent.id) || undefined
+          }
+          mediaType={
+            selectedContent.type === "live"
+              ? undefined
+              : selectedContent.type === "tv" || selectedContent.media_type === "tv"
+                ? "tv"
+                : "movie"
+          }
+          title={selectedContent.title || selectedContent.name}
           isOpen={isPlayerOpen}
           onClose={() => {
             setIsPlayerOpen(false);
