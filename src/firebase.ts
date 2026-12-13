@@ -4,7 +4,7 @@ import { getAnalytics } from "firebase/analytics";
 import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAJJhlRssl780MTKpWtv5-DfOjVy0FSh11U",
+  apiKey: "AIzaSyAJJhlRssl780KMtPwv5-DfOjVy0FSh11U",
   authDomain: "kasvora-271e1.firebaseapp.com",
   projectId: "kasvora-271e1",
   storageBucket: "kasvora-271e1.firebasestorage.app",
@@ -16,6 +16,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 const db = getFirestore(app);
-const analytics = typeof window !== "undefined" ? getAnalytics(app) : null;
+const analytics = typeof window !== "undefined" ? getAnalytics(a>
 
 export { app, auth, provider, analytics, db };
+
