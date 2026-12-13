@@ -16,7 +16,6 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 const db = getFirestore(app);
-const analytics = typeof window !== "undefined" ? getAnalytics(a>
+const analytics = typeof window !== "undefined" ? getAnalytics(app) : null;
 
 export { app, auth, provider, analytics, db };
-
